@@ -1,13 +1,36 @@
 import { ipcRenderer, contextBridge } from 'electron'
 
+const listenerMap = new Map<Function, (event: any, ...args: any[]) => void>()
+
 contextBridge.exposeInMainWorld('ipcRenderer', {
-  on(...args: Parameters<typeof ipcRenderer.on>) {
-    const [channel, listener] = args
-    return ipcRenderer.on(channel, (event, ...args) => listener(event, ...args))
+  on(channel: string, listener: (...args: any[]) => void) {
+    if (typeof listener !== 'function') return () => {}
+    const wrappedListener = (event: any, ...args: any[]) => listener(event, ...args)
+    listenerMap.set(listener, wrappedListener)
+    ipcRenderer.on(channel, wrappedListener)
+    return () => {
+      ipcRenderer.removeListener(channel, wrappedListener)
+      listenerMap.delete(listener)
+    }
   },
-  off(...args: Parameters<typeof ipcRenderer.off>) {
-    const [channel, ...omit] = args
-    return ipcRenderer.off(channel, ...omit)
+  off(channel: string, listener: any) {
+    if (typeof listener === 'function') {
+      const wrapped = listenerMap.get(listener) || listener
+      ipcRenderer.removeListener(channel, wrapped)
+      listenerMap.delete(listener)
+    } else {
+      // If listener is not a function (e.g. accidentally passed object or undefined), do not crash Node EventEmitter
+      try {
+        ipcRenderer.removeAllListeners(channel)
+      } catch {
+        // safely ignore
+      }
+    }
+  },
+  removeAllListeners(channel?: string) {
+    if (channel) {
+      ipcRenderer.removeAllListeners(channel)
+    }
   },
   send(...args: Parameters<typeof ipcRenderer.send>) {
     const [channel, ...omit] = args

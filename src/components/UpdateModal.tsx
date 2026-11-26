@@ -48,42 +48,57 @@ export default function UpdateModal({
     // @ts-ignore
     if (!window.ipcRenderer) return;
 
-    // @ts-ignore
-    const progressCleanup = window.ipcRenderer.on('update-download-progress', (_, data: any) => {
+    const handleProgress = (_: any, data: any) => {
       setProgress({
-        percent: data.percent || 0,
-        downloadedMB: data.downloadedMB || 0,
-        totalMB: data.totalMB || 0,
-        speedMBs: data.speedMBs || 0
+        percent: data?.percent || 0,
+        downloadedMB: data?.downloadedMB || 0,
+        totalMB: data?.totalMB || 0,
+        speedMBs: data?.speedMBs || 0
       });
-    });
+    };
 
-    // @ts-ignore
-    const completeCleanup = window.ipcRenderer.on('update-download-complete', () => {
+    const handleComplete = () => {
       setStep('INSTALLING');
-    });
+    };
 
-    // @ts-ignore
-    const errorCleanup = window.ipcRenderer.on('update-error', (_, data: any) => {
+    const handleError = (_: any, data: any) => {
       setStep('ERROR');
       // Always sanitize message so no github URLs or secret links are shown
       const rawMsg = data?.message || '';
-      if (rawMsg.toLowerCase().includes('connect') || rawMsg.toLowerCase().includes('timeout') || rawMsg.toLowerCase().includes('network')) {
+      if (rawMsg.toLowerCase().includes('connect') || rawMsg.toLowerCase().includes('timeout') || rawMsg.toLowerCase().includes('network') || rawMsg.toLowerCase().includes('stalled')) {
         setErrorMessage('Unable to download update. Please check your internet connection.');
       } else {
         setErrorMessage('Update process could not be completed. Please try again later.');
       }
-    });
+    };
+
+    // @ts-ignore
+    const cleanupProgress = window.ipcRenderer.on('update-download-progress', handleProgress);
+    // @ts-ignore
+    const cleanupComplete = window.ipcRenderer.on('update-download-complete', handleComplete);
+    // @ts-ignore
+    const cleanupError = window.ipcRenderer.on('update-error', handleError);
 
     return () => {
-      // @ts-ignore
-      if (window.ipcRenderer?.off) {
+      if (typeof cleanupProgress === 'function') {
+        cleanupProgress();
+      } else if (window.ipcRenderer?.off) {
         // @ts-ignore
-        window.ipcRenderer.off('update-download-progress', progressCleanup);
+        window.ipcRenderer.off('update-download-progress', handleProgress);
+      }
+
+      if (typeof cleanupComplete === 'function') {
+        cleanupComplete();
+      } else if (window.ipcRenderer?.off) {
         // @ts-ignore
-        window.ipcRenderer.off('update-download-complete', completeCleanup);
+        window.ipcRenderer.off('update-download-complete', handleComplete);
+      }
+
+      if (typeof cleanupError === 'function') {
+        cleanupError();
+      } else if (window.ipcRenderer?.off) {
         // @ts-ignore
-        window.ipcRenderer.off('update-error', errorCleanup);
+        window.ipcRenderer.off('update-error', handleError);
       }
     };
   }, []);

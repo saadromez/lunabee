@@ -75,12 +75,14 @@ function App() {
     // Listen for update notifications from main process
     // @ts-ignore
     if (window.ipcRenderer) {
-      // @ts-ignore
-      const updateCleanup = window.ipcRenderer.on('update-available', (_, info: any) => {
+      const handleUpdateAvailable = (_: any, info: any) => {
         if (info && info.version) {
           setAvailableUpdate(info);
         }
-      });
+      };
+
+      // @ts-ignore
+      const cleanup = window.ipcRenderer.on('update-available', handleUpdateAvailable);
 
       // @ts-ignore
       window.ipcRenderer.invoke('get-app-version').then((ver: string) => {
@@ -88,10 +90,11 @@ function App() {
       }).catch(() => {});
 
       return () => {
-        // @ts-ignore
-        if (window.ipcRenderer?.off) {
+        if (typeof cleanup === 'function') {
+          cleanup();
+        } else if (window.ipcRenderer?.off) {
           // @ts-ignore
-          window.ipcRenderer.off('update-available', updateCleanup);
+          window.ipcRenderer.off('update-available', handleUpdateAvailable);
         }
       };
     }
