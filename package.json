@@ -1,7 +1,7 @@
 {
   "name": "lunibee-pos",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,6 @@
         {
           "target": "nsis",
           "arch": [
-            "ia32",
             "x64"
           ]
         }

@@ -55,11 +55,10 @@ function fetchGitHubReleases(): Promise<any[]> {
         'User-Agent': 'LunaPOS-Desktop-Client',
         'Accept': 'application/vnd.github.v3+json'
       },
-      timeout: 12000
+      timeout: 15000
     };
 
     const req = https.request(options, (res) => {
-      // If 404 or no releases found
       if (res.statusCode === 404) {
         return resolve([]);
       }
@@ -159,7 +158,6 @@ export async function checkForUpdates(): Promise<CheckUpdateResult> {
       message: 'Your system is running the latest version.'
     };
   } catch (err: any) {
-    // Crucial: Log sanitized internal trace, never expose GitHub URLs or tokens to frontend
     console.warn('[AutoUpdater] Update check failed:', err?.message || 'Network error');
     return {
       success: false,
@@ -170,20 +168,49 @@ export async function checkForUpdates(): Promise<CheckUpdateResult> {
   }
 }
 
-// Download file following HTTP redirects
+// Download file following HTTP redirects with resumable Range support
 function downloadWithRedirects(
   targetUrl: string, 
   destPath: string, 
   onProgress: (percent: number, downloadedBytes: number, totalBytes: number, speedMBs: number) => void
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    let startTime = Date.now();
-    let downloadedBytes = 0;
-    let totalBytes = 0;
+    const partPath = destPath + '.part';
     let fileStream: fs.WriteStream | null = null;
+    let inactivityTimer: NodeJS.Timeout | null = null;
+
+    // Check if partial download already exists from previous attempt
+    let existingBytes = 0;
+    if (fs.existsSync(partPath)) {
+      try {
+        existingBytes = fs.statSync(partPath).size;
+      } catch {
+        existingBytes = 0;
+      }
+    }
+
+    let downloadedBytes = existingBytes;
+    let totalBytes = 0;
+
+    const cleanupTimers = () => {
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = null;
+      }
+    };
+
+    const resetInactivity = (activeReq: http.ClientRequest) => {
+      cleanupTimers();
+      // Timeout only if connection completely stalls (no data chunks received for 60 seconds)
+      inactivityTimer = setTimeout(() => {
+        console.warn('[AutoUpdater] Connection stalled (no packets for 60s), aborting active socket');
+        activeReq.destroy(new Error('Connection stalled. Please retry to resume from current progress.'));
+      }, 60000);
+    };
 
     function get(currentUrl: string, maxRedirects = 6) {
       if (maxRedirects <= 0) {
+        cleanupTimers();
         return reject(new Error('Too many redirects while downloading update'));
       }
 
@@ -191,30 +218,54 @@ function downloadWithRedirects(
       const isHttps = parsedUrl.protocol === 'https:';
       const client = isHttps ? https : http;
 
-      const req = client.get(currentUrl, {
-        headers: {
-          'User-Agent': 'LunaPOS-Desktop-Client'
-        }
-      }, (res) => {
-        // Handle Redirects (301, 302, 307, 308)
+      const headers: Record<string, string> = {
+        'User-Agent': 'LunaPOS-Desktop-Client'
+      };
+
+      // Request partial content if we already have partial bytes
+      if (existingBytes > 0) {
+        headers['Range'] = `bytes=${existingBytes}-`;
+      }
+
+      const req = client.get(currentUrl, { headers }, (res) => {
+        // Handle Redirects (301, 302, 303, 307, 308)
         if (res.statusCode && [301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+          cleanupTimers();
           res.resume(); // Consume response to free memory
           const nextUrl = new URL(res.headers.location, currentUrl).href;
           return get(nextUrl, maxRedirects - 1);
         }
 
-        if (res.statusCode !== 200) {
+        const isPartial = res.statusCode === 206;
+        const isOk = res.statusCode === 200;
+
+        if (!isPartial && !isOk) {
+          cleanupTimers();
           res.resume();
           return reject(new Error(`Update download failed with status ${res.statusCode}`));
         }
 
-        totalBytes = parseInt(res.headers['content-length'] || '0', 10);
-        fileStream = fs.createWriteStream(destPath);
+        if (isPartial) {
+          // Resuming previous partial download
+          const chunkLen = parseInt(res.headers['content-length'] || '0', 10);
+          totalBytes = existingBytes + chunkLen;
+          downloadedBytes = existingBytes;
+          fileStream = fs.createWriteStream(partPath, { flags: 'a' });
+        } else {
+          // Fresh download or server doesn't support Range
+          totalBytes = parseInt(res.headers['content-length'] || '0', 10);
+          downloadedBytes = 0;
+          existingBytes = 0;
+          fileStream = fs.createWriteStream(partPath, { flags: 'w' });
+        }
+
+        resetInactivity(req);
 
         let lastReportTime = Date.now();
-        let lastReportBytes = 0;
+        let lastReportBytes = downloadedBytes;
 
         res.on('data', (chunk) => {
+          resetInactivity(req);
           downloadedBytes += chunk.length;
           fileStream?.write(chunk);
 
@@ -232,31 +283,37 @@ function downloadWithRedirects(
         });
 
         res.on('end', () => {
+          cleanupTimers();
           fileStream?.end(() => {
-            onProgress(100, downloadedBytes, totalBytes || downloadedBytes, 0);
+            try {
+              if (fs.existsSync(destPath)) {
+                try { fs.unlinkSync(destPath); } catch {}
+              }
+              fs.renameSync(partPath, destPath);
+            } catch (err) {
+              console.error('[AutoUpdater] Failed to finalize update file:', err);
+            }
+            onProgress(100, totalBytes || downloadedBytes, totalBytes || downloadedBytes, 0);
             resolve(destPath);
           });
         });
 
         res.on('error', (err) => {
+          cleanupTimers();
           fileStream?.close();
-          try { fs.unlinkSync(destPath); } catch {}
+          // Keep partPath so user can resume without data loss!
           reject(err);
         });
       });
 
       req.on('error', (err) => {
+        cleanupTimers();
         fileStream?.close();
-        try { fs.unlinkSync(destPath); } catch {}
+        // Keep partPath so user can resume without data loss!
         reject(err);
       });
 
-      req.setTimeout(60000, () => {
-        req.destroy();
-        fileStream?.close();
-        try { fs.unlinkSync(destPath); } catch {}
-        reject(new Error('Update download timed out'));
-      });
+      resetInactivity(req);
     }
 
     get(targetUrl);
@@ -272,7 +329,7 @@ export async function downloadAndInstall(
     const tempDir = app.getPath('temp');
     const installerPath = path.join(tempDir, `LunaPOS_Setup_${updateInfo.version}.exe`);
 
-    // Download update file
+    // Download update file with automatic resuming
     await downloadWithRedirects(
       updateInfo.downloadUrl,
       installerPath,
