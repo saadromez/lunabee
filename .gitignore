@@ -1,0 +1,49 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-electron
+dist-installer
+dist-ssr
+*.local
+
+# Archives & Temporary directories
+*.zip
+installable/
+release/
+PrintAgent liyara/
+
+# Root-level loose scratch scripts
+/*.js
+/*.cjs
+/*.ps1
+last_pos_write.txt
+=
+
+# Dotnet & Large PrintAgent Binaries (>50MB)
+**/bin/
+**/obj/
+*.pdb
+PrintAgentSource/Output/agent/
+PrintAgentSource/Output/LunaPOSPrintAgent.exe
+PrintAgentSource/Output/LunaPOSPrintAgentSetup.exe
+PrintAgentSource/Installer/Output/
+PrintAgentSource/Output/*.dll
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

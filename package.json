@@ -1,0 +1,90 @@
+{
+  "name": "lunibee-pos",
+  "private": true,
+  "version": "0.1.0",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:exe": "tsc && vite build && electron-builder",
+    "preview": "vite preview"
+  },
+  "build": {
+    "appId": "com.lunatech.lunapos",
+    "productName": "LunaPOS",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "saadromez",
+      "repo": "lunabee"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "ia32",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/lunapos-exe-icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "perMachine": true,
+      "shortcutName": "LunaPOS",
+      "menuCategory": "LunaTech"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "PrintAgentSource/Output/Release/LunaPOSPrintAgent.exe",
+        "to": "LunaPOSPrintAgent.exe"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.9",
+    "@types/react": "^18.2.66",
+    "@types/react-dom": "^18.2.22",
+    "@vitejs/plugin-react": "^4.2.1",
+    "autoprefixer": "^10.4.19",
+    "drizzle-kit": "^0.22.8",
+    "electron": "^22.3.27",
+    "electron-builder": "^24.13.3",
+    "png-to-ico": "^3.0.2",
+    "postcss": "^8.4.38",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^3.4.4",
+    "typescript": "^5.2.2",
+    "vite": "^5.2.0",
+    "vite-plugin-electron": "^0.28.6",
+    "vite-plugin-electron-renderer": "^0.14.5"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.6.0",
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "^0.31.2",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.395.0",
+    "react": "^18.2.0",
+    "react-barcode": "^1.6.1",
+    "react-dom": "^18.2.0",
+    "recharts": "^3.10.1",
+    "zustand": "^4.5.2"
+  },
+  "description": "LuniBee Retail POS System",
+  "author": "Lunatech Creations Pvt Ltd"
+}
